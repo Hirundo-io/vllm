@@ -1494,6 +1494,7 @@ def get_requirements() -> list[str]:
     elif _is_cuda():
         requirements = _read_requirements("cuda.txt")
         cuda_major, cuda_minor = torch.version.cuda.split(".")
+        legacy_setuptools = "setuptools>=78.1.1,<81.0.0; python_version > '3.11'"
         modified_requirements = []
         for req in requirements:
             if "vllm-flash-attn" in req and cuda_major != "12":
@@ -1510,6 +1511,18 @@ def get_requirements() -> list[str]:
                 req = req.replace("nvidia-cutlass-dsl[cu13]", "nvidia-cutlass-dsl")
             if "humming-kernels[cu13]" in req and cuda_major == "12":
                 req = req.replace("humming-kernels[cu13]", "humming-kernels[cu12]")
+            if (
+                req.partition("#")[0].strip() == legacy_setuptools
+                and (cuda_major, cuda_minor) == ("13", "0")
+                and sys.platform == "linux"
+                and os.uname().machine in {"x86_64", "aarch64"}
+            ):
+                # Keep the build and ROCm caps. CUDA 13.0 wheels use Triton 3.8
+                # and can use the patched setuptools runtime on Python 3.14.
+                req = f"{legacy_setuptools} and python_version != '3.14'"
+                modified_requirements.append(
+                    "setuptools>=84.1.0,<85; python_version == '3.14'"
+                )
             modified_requirements.append(req)
         requirements = modified_requirements
     elif _is_hip():
